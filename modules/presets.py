@@ -72,7 +72,7 @@ def load_preset(name, verbose=False):
         path = shared.user_data_dir / 'presets' / f'{name}.yaml'
         if path.exists():
             with open(path, 'r') as infile:
-                preset = yaml.safe_load(infile)
+                preset = yaml.safe_load(infile) or {}
 
             for k in preset:
                 generate_params[k] = preset[k]

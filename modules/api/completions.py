@@ -318,6 +318,14 @@ def format_completion_logprobs(entries):
     return result
 
 
+def _completion_finish_reason(generate_params, prompt_tokens, completion_tokens):
+    if prompt_tokens + completion_tokens >= generate_params['truncation_length']:
+        return "length"
+    if not generate_params['auto_max_new_tokens'] and completion_tokens >= generate_params['max_new_tokens']:
+        return "length"
+    return "stop"
+
+
 def process_parameters(body, is_legacy=False):
     generate_params = body
     max_tokens_str = 'length' if is_legacy else 'max_tokens'
@@ -720,10 +728,8 @@ def chat_completions_common(body: dict, is_legacy: bool = False, stream=False, p
     completion_token_count = len(encode(answer)[0])
     if len(tool_calls) > 0:
         stop_reason = "tool_calls"
-    elif token_count + completion_token_count >= generate_params['truncation_length'] or completion_token_count >= generate_params['max_new_tokens']:
-        stop_reason = "length"
     else:
-        stop_reason = "stop"
+        stop_reason = _completion_finish_reason(generate_params, token_count, completion_token_count)
 
     if stream:
         chunk = chat_streaming_chunk(chunk_tool_calls=tool_calls)
@@ -828,7 +834,6 @@ def completions_common(body: dict, is_legacy: bool = False, stream=False, stop_e
     if max_tokens is None:
         generate_params['max_new_tokens'] = 512
         generate_params['auto_max_new_tokens'] = True
-        max_tokens = 512
     elif max_tokens < 0:
         raise InvalidRequestError(message="max_tokens must be greater than or equal to 0.", param="max_tokens")
     elif max_tokens == 0 and body.get('logprobs') is None:
@@ -916,9 +921,7 @@ def completions_common(body: dict, is_legacy: bool = False, stream=False, stop_e
                         answer = a
 
                     completion_token_count = len(encode(answer)[0])
-                    stop_reason = "stop"
-                    if token_count + completion_token_count >= generate_params['truncation_length'] or completion_token_count >= max_tokens:
-                        stop_reason = "length"
+                    stop_reason = _completion_finish_reason(generate_params, token_count, completion_token_count)
 
                 total_completion_token_count += completion_token_count
 
@@ -1059,9 +1062,7 @@ def completions_common(body: dict, is_legacy: bool = False, stream=False, stop_e
                 yield chunk
 
             completion_token_count = len(encode(answer)[0])
-            stop_reason = "stop"
-            if token_count + completion_token_count >= generate_params['truncation_length'] or completion_token_count >= max_tokens:
-                stop_reason = "length"
+            stop_reason = _completion_finish_reason(generate_params, token_count, completion_token_count)
 
         chunk = text_streaming_chunk(suffix)
         chunk[resp_list][0]["finish_reason"] = stop_reason

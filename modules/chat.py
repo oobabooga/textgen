@@ -19,6 +19,7 @@ from jinja2.sandbox import ImmutableSandboxedEnvironment
 from PIL import Image
 
 import modules.shared as shared
+from modules.chat_history_ids import generate_history_id, is_timestamp_history_id
 from modules import utils
 from modules.extensions import apply_extensions
 from modules.html_generator import (
@@ -1805,7 +1806,7 @@ def start_new_chat(state, unique_id=None):
             update_message_metadata(history['metadata'], "assistant", 0, timestamp=get_current_timestamp())
 
     if unique_id is None:
-        unique_id = datetime.now().strftime('%Y%m%d-%H-%M-%S')
+        unique_id = generate_history_id()
 
     save_history(history, unique_id, state['character_menu'], state['mode'])
 
@@ -1868,7 +1869,7 @@ def get_paths(state):
             old_p.rename(new_p)
 
         if new_p.exists():
-            unique_id = datetime.now().strftime('%Y%m%d-%H-%M-%S')
+            unique_id = generate_history_id()
             p = get_history_file_path(unique_id, character, state['mode'])
             logger.warning(f"Moving \"{new_p}\" to \"{p}\"")
             p.parent.mkdir(exist_ok=True)
@@ -1904,7 +1905,7 @@ def find_all_histories_with_first_prompts(state):
             continue
 
         data = json.loads(file_content)
-        if re.match(r'^[0-9]{8}-[0-9]{2}-[0-9]{2}-[0-9]{2}$', filename):
+        if is_timestamp_history_id(filename):
             first_prompt = ""
             if data and 'visible' in data and len(data['visible']) > 0:
                 if len(data['internal']) > 0 and data['internal'][0][0] == '<|BEGIN-VISIBLE-CHAT|>':
@@ -2559,7 +2560,7 @@ def handle_start_new_chat_click(state):
 
 def handle_start_incognito_chat_click(state):
     import gradio as gr
-    unique_id = 'incognito-' + datetime.now().strftime('%Y%m%d-%H-%M-%S')
+    unique_id = 'incognito-' + generate_history_id()
     history = start_new_chat(state, unique_id=unique_id)
     html = redraw_html(history, state['name1'], state['name2'], state['mode'], state['chat_style'], state['character_menu'])
 
@@ -2607,7 +2608,7 @@ def handle_branch_chat_click(state):
             history['metadata'] = {k: v for k, v in history['metadata'].items() if int(k.split('_')[-1]) <= branch_from_index}
 
     prefix = 'incognito-' if state['unique_id'] and state['unique_id'].startswith('incognito-') else ''
-    new_unique_id = prefix + datetime.now().strftime('%Y%m%d-%H-%M-%S')
+    new_unique_id = prefix + generate_history_id()
     save_history(history, new_unique_id, state['character_menu'], state['mode'])
 
     histories = find_all_histories_with_first_prompts(state)

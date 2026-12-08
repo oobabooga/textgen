@@ -21,6 +21,7 @@ from modules.image_utils import (
     convert_pil_to_base64
 )
 from modules.logging_colors import logger
+from modules.text_generation import get_max_prompt_length
 from modules.utils import resolve_model_path
 from modules.windows_subprocess import bind_to_parent_lifetime
 
@@ -203,6 +204,8 @@ class LlamaServer:
         else:
             # Text only case
             token_ids = self.encode(prompt, add_bos_token=state["add_bos_token"])
+            # Keep the most recent tokens that fit, like the other loaders do
+            token_ids = token_ids[-get_max_prompt_length(state):]
             self.last_prompt_token_count = len(token_ids)
             payload["prompt"] = token_ids
 

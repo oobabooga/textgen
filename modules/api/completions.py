@@ -318,6 +318,14 @@ def format_completion_logprobs(entries):
     return result
 
 
+def _count_completion_tokens(text):
+    """Number of tokens in generated text, without the BOS token that encode() adds to prompts."""
+    if not text:
+        return 0
+
+    return len(encode(text, add_special_tokens=False, add_bos_token=False)[0])
+
+
 def process_parameters(body, is_legacy=False):
     generate_params = body
     max_tokens_str = 'length' if is_legacy else 'max_tokens'
@@ -717,7 +725,7 @@ def chat_completions_common(body: dict, is_legacy: bool = False, stream=False, p
             yield chunk
 
     token_count = shared.model.last_prompt_token_count if hasattr(shared.model, 'last_prompt_token_count') else 0
-    completion_token_count = len(encode(answer)[0])
+    completion_token_count = _count_completion_tokens(answer)
     if len(tool_calls) > 0:
         stop_reason = "tool_calls"
     elif token_count + completion_token_count >= generate_params['truncation_length'] or completion_token_count >= generate_params['max_new_tokens']:
@@ -915,7 +923,7 @@ def completions_common(body: dict, is_legacy: bool = False, stream=False, stop_e
                     for a in generator:
                         answer = a
 
-                    completion_token_count = len(encode(answer)[0])
+                    completion_token_count = _count_completion_tokens(answer)
                     stop_reason = "stop"
                     if token_count + completion_token_count >= generate_params['truncation_length'] or completion_token_count >= max_tokens:
                         stop_reason = "length"
@@ -1058,7 +1066,7 @@ def completions_common(body: dict, is_legacy: bool = False, stream=False, stop_e
                     chunk['usage'] = None
                 yield chunk
 
-            completion_token_count = len(encode(answer)[0])
+            completion_token_count = _count_completion_tokens(answer)
             stop_reason = "stop"
             if token_count + completion_token_count >= generate_params['truncation_length'] or completion_token_count >= max_tokens:
                 stop_reason = "length"

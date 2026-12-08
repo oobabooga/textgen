@@ -318,6 +318,19 @@ def format_completion_logprobs(entries):
     return result
 
 
+def _reached_length_limit(prompt_token_count, completion_token_count, generate_params):
+    """Whether generation was cut off by a token limit (finish_reason "length")."""
+    if prompt_token_count + completion_token_count >= generate_params['truncation_length']:
+        return True
+
+    # With auto_max_new_tokens, the backends ignore max_new_tokens and generate
+    # until the context is full, so it is not a limit here.
+    if generate_params.get('auto_max_new_tokens'):
+        return False
+
+    return completion_token_count >= generate_params['max_new_tokens']
+
+
 def process_parameters(body, is_legacy=False):
     generate_params = body
     max_tokens_str = 'length' if is_legacy else 'max_tokens'
@@ -720,7 +733,7 @@ def chat_completions_common(body: dict, is_legacy: bool = False, stream=False, p
     completion_token_count = len(encode(answer)[0])
     if len(tool_calls) > 0:
         stop_reason = "tool_calls"
-    elif token_count + completion_token_count >= generate_params['truncation_length'] or completion_token_count >= generate_params['max_new_tokens']:
+    elif _reached_length_limit(token_count, completion_token_count, generate_params):
         stop_reason = "length"
     else:
         stop_reason = "stop"
@@ -917,7 +930,7 @@ def completions_common(body: dict, is_legacy: bool = False, stream=False, stop_e
 
                     completion_token_count = len(encode(answer)[0])
                     stop_reason = "stop"
-                    if token_count + completion_token_count >= generate_params['truncation_length'] or completion_token_count >= max_tokens:
+                    if _reached_length_limit(token_count, completion_token_count, generate_params):
                         stop_reason = "length"
 
                 total_completion_token_count += completion_token_count
@@ -1060,7 +1073,7 @@ def completions_common(body: dict, is_legacy: bool = False, stream=False, stop_e
 
             completion_token_count = len(encode(answer)[0])
             stop_reason = "stop"
-            if token_count + completion_token_count >= generate_params['truncation_length'] or completion_token_count >= max_tokens:
+            if _reached_length_limit(token_count, completion_token_count, generate_params):
                 stop_reason = "length"
 
         chunk = text_streaming_chunk(suffix)

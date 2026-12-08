@@ -93,8 +93,11 @@ def _generate_reply(question, state, stopping_strings=None, is_chat=False, escap
     # Generate
     last_update = -1
     latency_threshold = 1 / 1000
+    stop_found = False
+    raw_reply = None
     for reply in generate_func(question, original_question, state, stopping_strings, is_chat=is_chat):
         cur_time = time.monotonic()
+        raw_reply = reply
         reply, stop_found = apply_stopping_strings(reply, all_stop_strings)
         if escape_html:
             reply = html.escape(reply)
@@ -121,6 +124,12 @@ def _generate_reply(question, state, stopping_strings=None, is_chat=False, escap
         stop_event = state.get('stop_event')
         if stop_found or shared.stop_everything or (stop_event and stop_event.is_set()):
             break
+
+    # apply_stopping_strings holds back a trailing partial match of a stop
+    # string while more tokens may complete it. If generation ended without
+    # a stop string, that held-back text is part of the real output.
+    if not stop_found and raw_reply is not None:
+        reply = html.escape(raw_reply) if escape_html else raw_reply
 
     if not is_chat:
         reply = apply_extensions('output', reply, state)

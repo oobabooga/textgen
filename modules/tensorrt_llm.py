@@ -26,12 +26,13 @@ class TensorRTLLMModel:
         return result
 
     def generate_with_streaming(self, prompt, state):
-        self.last_prompt_token_count = len(shared.tokenizer.encode(prompt))
+        prompt_token_count = len(shared.tokenizer.encode(prompt))
+        self.last_prompt_token_count = prompt_token_count
         self.last_completion_token_count = 0
 
         sampling_params = SamplingParams(
             max_tokens=state['max_new_tokens'] if not state['auto_max_new_tokens']
-                       else state['truncation_length'] - self.last_prompt_token_count,
+                       else state['truncation_length'] - prompt_token_count,
             end_id=shared.tokenizer.eos_token_id,
             temperature=state['temperature'],
             top_k=state['top_k'],
@@ -56,8 +57,12 @@ class TensorRTLLMModel:
                 result.abort()
                 break
 
-            self.last_completion_token_count = len(output.outputs[0].token_ids)
-            text_diff = output.outputs[0].text_diff
+            completion = output.outputs[0]
+            token_count = len(completion.token_ids)
+            self.last_completion_token_count = token_count
+            if record := state.get('_record_generation_info'):
+                record(prompt_tokens=prompt_token_count, completion_tokens=token_count, finish_reason=completion.finish_reason)
+            text_diff = completion.text_diff
             if text_diff:
                 cumulative_reply += text_diff
                 yield cumulative_reply

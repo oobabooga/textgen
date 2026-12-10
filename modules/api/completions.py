@@ -318,7 +318,11 @@ def format_completion_logprobs(entries):
     return result
 
 
-def _completion_finish_reason(generate_params, prompt_tokens, completion_tokens):
+def _completion_finish_reason(generate_params, prompt_tokens, completion_tokens, generation_info):
+    if generation_info.get('finish_reason') in ('stop', 'length'):
+        return generation_info['finish_reason']
+    prompt_tokens = generation_info.get('prompt_tokens', prompt_tokens)
+    completion_tokens = generation_info.get('completion_tokens', completion_tokens)
     if prompt_tokens + completion_tokens >= generate_params['truncation_length']:
         return "length"
     if not generate_params['auto_max_new_tokens'] and completion_tokens >= generate_params['max_new_tokens']:
@@ -326,8 +330,11 @@ def _completion_finish_reason(generate_params, prompt_tokens, completion_tokens)
     return "stop"
 
 
-def process_parameters(body, is_legacy=False):
+def process_parameters(body, is_legacy=False, generation_info=None):
     generate_params = body
+    if generation_info is not None:
+        # Generation can deep-copy the state. The callback still updates this request's result.
+        generate_params['_record_generation_info'] = generation_info.update
     max_tokens_str = 'length' if is_legacy else 'max_tokens'
     generate_params['max_new_tokens'] = body.pop(max_tokens_str)
     if generate_params['truncation_length'] == 0:
@@ -535,7 +542,8 @@ def chat_completions_common(body: dict, is_legacy: bool = False, stream=False, p
     resp_list = 'data' if is_legacy else 'choices'
 
     # generation parameters
-    generate_params = process_parameters(body, is_legacy=is_legacy)
+    generation_info = {}
+    generate_params = process_parameters(body, is_legacy=is_legacy, generation_info=generation_info)
     if stop_event is not None:
         generate_params['stop_event'] = stop_event
     continue_ = body['continue_']
@@ -729,7 +737,7 @@ def chat_completions_common(body: dict, is_legacy: bool = False, stream=False, p
     if len(tool_calls) > 0:
         stop_reason = "tool_calls"
     else:
-        stop_reason = _completion_finish_reason(generate_params, token_count, completion_token_count)
+        stop_reason = _completion_finish_reason(generate_params, token_count, completion_token_count, generation_info)
 
     if stream:
         chunk = chat_streaming_chunk(chunk_tool_calls=tool_calls)
@@ -829,7 +837,8 @@ def completions_common(body: dict, is_legacy: bool = False, stream=False, stop_e
             raise InvalidRequestError("Missing required input", param=prompt_str)
 
     # common params
-    generate_params = process_parameters(body, is_legacy=is_legacy)
+    generation_info = {}
+    generate_params = process_parameters(body, is_legacy=is_legacy, generation_info=generation_info)
     max_tokens = generate_params['max_new_tokens']
     if max_tokens is None:
         generate_params['max_new_tokens'] = 512
@@ -900,6 +909,7 @@ def completions_common(body: dict, is_legacy: bool = False, stream=False, stop_e
 
             original_seed = generate_params.get('seed', -1)
             for _n in range(n_completions):
+                generation_info.clear()
                 # Increment seed for each completion to ensure diversity (matches llama.cpp native behavior)
                 if original_seed >= 0:
                     generate_params['seed'] = original_seed + _n
@@ -921,7 +931,7 @@ def completions_common(body: dict, is_legacy: bool = False, stream=False, stop_e
                         answer = a
 
                     completion_token_count = len(encode(answer)[0])
-                    stop_reason = _completion_finish_reason(generate_params, token_count, completion_token_count)
+                    stop_reason = _completion_finish_reason(generate_params, token_count, completion_token_count, generation_info)
 
                 total_completion_token_count += completion_token_count
 
@@ -1062,7 +1072,7 @@ def completions_common(body: dict, is_legacy: bool = False, stream=False, stop_e
                 yield chunk
 
             completion_token_count = len(encode(answer)[0])
-            stop_reason = _completion_finish_reason(generate_params, token_count, completion_token_count)
+            stop_reason = _completion_finish_reason(generate_params, token_count, completion_token_count, generation_info)
 
         chunk = text_streaming_chunk(suffix)
         chunk[resp_list][0]["finish_reason"] = stop_reason

@@ -388,10 +388,11 @@ class Exllamav3Model:
 
         input_ids = input_ids[:, -get_max_prompt_length(state):]
 
-        self._last_prompt_token_count = input_ids.shape[-1]
+        prompt_token_count = input_ids.shape[-1]
+        self._last_prompt_token_count = prompt_token_count
 
         if state['auto_max_new_tokens']:
-            max_new_tokens = state['truncation_length'] - self._last_prompt_token_count
+            max_new_tokens = state['truncation_length'] - prompt_token_count
         else:
             max_new_tokens = state['max_new_tokens']
 
@@ -439,8 +440,12 @@ class Exllamav3Model:
                     result = result_queue.get(timeout=0.1)
                 except queue.Empty:
                     continue
-                if result is None or result.get("eos"):
-                    if result is not None and return_top_tokens > 0:
+                if result is None:
+                    break
+                if result.get("eos"):
+                    if record := state.get('_record_generation_info'):
+                        record(finish_reason='length' if result['eos_reason'] == 'max_new_tokens' else 'stop')
+                    if return_top_tokens > 0:
                         self._capture_logprobs(result)
                     break
                 chunk = result.get("text", "")

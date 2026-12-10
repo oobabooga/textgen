@@ -199,15 +199,16 @@ class LlamaServer:
 
             # Calculate an estimated token count
             text_tokens = self.encode(prompt, add_bos_token=state["add_bos_token"])
-            self.last_prompt_token_count = len(text_tokens) + (len(pil_images) * IMAGE_TOKEN_COST_ESTIMATE)
+            prompt_token_count = len(text_tokens) + (len(pil_images) * IMAGE_TOKEN_COST_ESTIMATE)
         else:
             # Text only case
             token_ids = self.encode(prompt, add_bos_token=state["add_bos_token"])
-            self.last_prompt_token_count = len(token_ids)
+            prompt_token_count = len(token_ids)
             payload["prompt"] = token_ids
 
+        self.last_prompt_token_count = prompt_token_count
         if state['auto_max_new_tokens']:
-            max_new_tokens = state['truncation_length'] - self.last_prompt_token_count
+            max_new_tokens = state['truncation_length'] - prompt_token_count
         else:
             max_new_tokens = state['max_new_tokens']
 
@@ -268,6 +269,13 @@ class LlamaServer:
                     if data.get('stop', False):
                         # Server count includes speculative-decode tokens our per-chunk counter misses.
                         self.last_completion_token_count = data.get('tokens_predicted', self.last_completion_token_count)
+                        if record := state.get('_record_generation_info'):
+                            record(prompt_tokens=data.get('tokens_evaluated', prompt_token_count))
+                            if 'tokens_predicted' in data:
+                                record(completion_tokens=data['tokens_predicted'])
+                            stop_type = data.get('stop_type')
+                            if stop_type in ('limit', 'eos', 'word'):
+                                record(finish_reason='length' if stop_type == 'limit' else 'stop')
                         break
 
                 except json.JSONDecodeError as e:

@@ -120,6 +120,8 @@ def _generate_reply(question, state, stopping_strings=None, is_chat=False, escap
 
         stop_event = state.get('stop_event')
         if stop_found or shared.stop_everything or (stop_event and stop_event.is_set()):
+            if record := state.get('_record_generation_info'):
+                record(finish_reason='stop')
             break
 
     if not is_chat:
@@ -404,7 +406,7 @@ def generate_reply_HF(question, original_question, state, stopping_strings=None,
 
     # Encode the input
     input_ids = encode(question, add_bos_token=state['add_bos_token'], truncation_length=get_max_prompt_length(state))
-    output = input_ids[0]
+    output = None
     shared.model.last_prompt_token_count = input_ids.shape[-1]
     shared.model.last_completion_token_count = 0
     if state['auto_max_new_tokens']:
@@ -495,10 +497,18 @@ def generate_reply_HF(question, original_question, state, stopping_strings=None,
 
     except Exception:
         logger.exception("Failed to generate reply (HF)")
+    else:
+        if output is not None and (record := state.get('_record_generation_info')):
+            prompt_tokens = input_ids.shape[-1]
+            # Seq2seq generation begins with a decoder start token.
+            generated_tokens = len(output) - (1 if shared.is_seq2seq else prompt_tokens)
+            reached_limit = generated_tokens >= generate_params['max_new_tokens']
+            ended_with_eos = generated_tokens > 0 and output[-1] in eos_token_ids
+            record(finish_reason='length' if reached_limit and not ended_with_eos else 'stop')
     finally:
         t1 = time.time()
         original_tokens = len(original_input_ids[0])
-        new_tokens = len(output) - (original_tokens if not shared.is_seq2seq else 0)
+        new_tokens = len(output) - (original_tokens if not shared.is_seq2seq else 0) if output is not None else 0
         logger.info(f'Output generated in {(t1-t0):.2f} seconds ({new_tokens/(t1-t0):.2f} tokens/s, {new_tokens} tokens, context {original_tokens}, seed {seed})')
         return
 

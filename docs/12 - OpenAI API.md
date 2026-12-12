@@ -43,6 +43,12 @@ curl http://127.0.0.1:5000/v1/chat/completions \
   }'
 ```
 
+#### Anthropic Messages
+
+To turn off thinking for a request to `/v1/messages`, send
+`"thinking": {"type": "disabled"}`. This overrides the server's default for model
+templates that support a thinking toggle.
+
 #### Completions
 
 ```shell

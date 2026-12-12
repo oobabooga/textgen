@@ -1,8 +1,6 @@
 import json
 import time
 
-from modules import shared
-
 
 def convert_request(body: dict) -> dict:
     """Transform Anthropic Messages API body into the dict that chat_completions_common expects."""
@@ -184,8 +182,10 @@ def convert_request(body: dict) -> dict:
 
     # Thinking
     thinking = body.get('thinking')
-    if thinking and isinstance(thinking, dict) and thinking.get('type') in ('enabled', 'adaptive'):
-        result['enable_thinking'] = True
+    if isinstance(thinking, dict):
+        thinking_type = thinking.get('type')
+        if thinking_type in ('enabled', 'adaptive', 'disabled'):
+            result['enable_thinking'] = thinking_type != 'disabled'
 
     return result
 

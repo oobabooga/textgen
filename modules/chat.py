@@ -1886,6 +1886,22 @@ def find_all_histories(state):
     return [path.stem for path in histories]
 
 
+def _history_messages(data):
+    if isinstance(data, dict):
+        if 'internal' in data and 'visible' in data:
+            internal, visible = data['internal'], data['visible']
+        else:
+            internal, visible = data.get('data'), data.get('data_visible')
+
+        if all(isinstance(messages, list) and all(
+            isinstance(row, list) and len(row) == 2 and isinstance(row[0], str)
+            for row in messages
+        ) for messages in (internal, visible)):
+            return internal, visible
+
+    raise ValueError('invalid chat history messages')
+
+
 def find_all_histories_with_first_prompts(state):
     if shared.args.multi_user:
         return []
@@ -1896,24 +1912,27 @@ def find_all_histories_with_first_prompts(state):
     result = []
     for i, path in enumerate(histories):
         filename = path.stem
-        file_content = ""
-        with open(path, 'r', encoding='utf-8') as f:
-            file_content = f.read()
+        try:
+            file_content = path.read_text(encoding='utf-8')
+            if state['search_chat'] and state['search_chat'] not in file_content:
+                continue
 
-        if state['search_chat'] and state['search_chat'] not in file_content:
+            data = json.loads(file_content)
+            internal, visible = _history_messages(data)
+        except (OSError, ValueError) as e:
+            logger.warning(f'Skipping chat history "{path}": {e}')
             continue
 
-        data = json.loads(file_content)
         if re.match(r'^[0-9]{8}-[0-9]{2}-[0-9]{2}-[0-9]{2}$', filename):
             first_prompt = ""
-            if data and 'visible' in data and len(data['visible']) > 0:
-                if len(data['internal']) > 0 and data['internal'][0][0] == '<|BEGIN-VISIBLE-CHAT|>':
-                    if len(data['visible']) > 1:
-                        first_prompt = html.unescape(data['visible'][1][0])
+            if 'visible' in data and visible:
+                if internal and internal[0][0] == '<|BEGIN-VISIBLE-CHAT|>':
+                    if len(visible) > 1:
+                        first_prompt = html.unescape(visible[1][0])
                     elif i == 0:
                         first_prompt = "New chat"
                 else:
-                    first_prompt = html.unescape(data['visible'][0][0])
+                    first_prompt = html.unescape(visible[0][0])
             elif i == 0:
                 first_prompt = "New chat"
         else:
@@ -1941,23 +1960,23 @@ def load_latest_history(state):
 
     histories = find_all_histories(state)
 
-    if len(histories) > 0:
-        # Try to load the last visited chat for this character/mode
+    if histories:
         chat_state = load_last_chat_state()
         key = get_chat_state_key(state['character_menu'], state['mode'])
         last_chat_id = chat_state.get("last_chats", {}).get(key)
 
-        # If we have a stored last chat and it still exists, use it
         if last_chat_id and last_chat_id in histories:
-            unique_id = last_chat_id
-        else:
-            # Fall back to most recent (current behavior)
-            unique_id = histories[0]
+            histories.remove(last_chat_id)
+            histories.insert(0, last_chat_id)
 
-        history = load_history(unique_id, state['character_menu'], state['mode'])
-        return history, unique_id
-    else:
-        return start_new_chat(state), None
+        for unique_id in histories:
+            try:
+                return load_history(unique_id, state['character_menu'], state['mode']), unique_id
+            except (OSError, ValueError) as e:
+                path = get_history_file_path(unique_id, state['character_menu'], state['mode'])
+                logger.warning(f'Skipping chat history "{path}": {e}')
+
+    return start_new_chat(state), None
 
 
 def load_history_after_deletion(state, idx):
@@ -2038,12 +2057,13 @@ def load_history(unique_id, character, mode):
 
     with open(p, 'rb') as fh:
         f = json.loads(fh.read())
+    internal, visible = _history_messages(f)
     if 'internal' in f and 'visible' in f:
         history = f
     else:
         history = {
-            'internal': f['data'],
-            'visible': f['data_visible']
+            'internal': internal,
+            'visible': visible
         }
 
     # Add metadata if it doesn't exist

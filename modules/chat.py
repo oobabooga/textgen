@@ -806,14 +806,17 @@ def update_token_display_from_state(state):
         # A drop in gen_n means a new generation (backends reset to 0 per turn).
         last_seen = getattr(shared.model, '_tps_last_gen_n', None)
         if last_seen is None or gen_n < last_seen:
-            shared.model._tps_start_time = time.time()
+            shared.model._tps_start_time = time.monotonic()
             shared.model._tps_baseline = gen_n
+            shared.model._tps_rate = None
+        elif gen_n > last_seen:
+            elapsed = time.monotonic() - shared.model._tps_start_time
+            if elapsed > 0:
+                shared.model._tps_rate = (gen_n - shared.model._tps_baseline) / elapsed
         shared.model._tps_last_gen_n = gen_n
 
-        elapsed = time.time() - shared.model._tps_start_time
-        baseline = shared.model._tps_baseline
-        if gen_n > baseline and elapsed > 0:
-            tps = (gen_n - baseline) / elapsed
+        tps = shared.model._tps_rate
+        if tps is not None:
             new_value += f"<br>{gen_n:,} generated ({tps:.1f} t/s)"
         else:
             new_value += f"<br>{gen_n:,} generated"

@@ -454,7 +454,7 @@ def update_requirements(initial_installation=False, pull=True):
     git_requirements = [req for req in textgen_requirements if req.startswith("git+")]
     for req in git_requirements:
         url = req.replace("git+", "")
-        package_name = url.split("/")[-1].split("@")[0].rstrip(".git")
+        package_name = url.split("/")[-1].split("@")[0].removesuffix(".git")
         run_cmd(f"python -m pip uninstall -y {package_name}", environment=True)
         print(f"Uninstalled {package_name}")
 

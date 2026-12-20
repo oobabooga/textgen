@@ -244,7 +244,7 @@ def create_event_handlers():
     shared.gradio['display'].change(None, gradio('display'), None, js="(data) => handleMorphdomUpdate(data)")
 
     shared.gradio['display'].change(
-        chat.update_token_display_from_state, gradio('interface_state'), gradio('token_display'), show_progress=False)
+        chat.update_token_display_from_state, gradio('interface_state', 'token_display'), gradio('token_display'), show_progress=False)
 
     shared.gradio['Generate'].click(
         ui.gather_interface_values, gradio(shared.input_elements), gradio('interface_state')).then(

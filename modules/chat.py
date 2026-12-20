@@ -787,7 +787,7 @@ def count_prompt_tokens(text_input, state):
         return f"Error: {str(e)}"
 
 
-def update_token_display_from_state(state):
+def update_token_display_from_state(state, current_value):
     import gradio as gr
     if shared.model is None:
         return gr.update()
@@ -821,9 +821,8 @@ def update_token_display_from_state(state):
         else:
             new_value += f"<br>{gen_n:,} generated"
 
-    if new_value == getattr(shared.model, '_last_token_display', None):
+    if new_value == current_value:
         return gr.update()
-    shared.model._last_token_display = new_value
     return new_value
 
 

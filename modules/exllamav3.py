@@ -223,10 +223,10 @@ class Exllamav3Model:
         # Set after the vision load, which would otherwise spawn an idle CPU MoE worker
         if shared.args.moe_cpu_split:
             # The pinned arena lets experts that miss on the GPU be promoted into spare GPU slots
-            config.infer_params.moe_cpu_split = int(shared.args.moe_cpu_split)
+            config.infer_params.moe_cpu_split = config.infer_params.draft_moe_cpu_split = int(shared.args.moe_cpu_split)
             config.infer_params.moe_cpu_pinned_arena = True
             if shared.args.moe_cpu_threads:
-                # draft_moe_cpu_threads covers the MTP head, which shares this config
+                # The draft_ values cover the MTP head, which shares this config
                 config.infer_params.moe_cpu_threads = config.infer_params.draft_moe_cpu_threads = int(shared.args.moe_cpu_threads)
 
         # Initialize draft model for speculative decoding
@@ -261,7 +261,8 @@ class Exllamav3Model:
                 # Verifying drafted tokens needs extra cache room
                 cache_kwargs['max_history'] = max(num_draft_tokens, draft_model.caps.get("default_draft_size", 4))
                 draft_cache = Cache(draft_model, max_num_tokens=max_tokens, layer_type=layer_type, **cache_kwargs)
-                draft_model.load(progressbar=True, use_per_device=split)
+                if not draft_model.caps.get("load_with_target"):  # such a drafter is loaded by model.load() below
+                    draft_model.load(progressbar=True, use_per_device=split)
                 logger.info(f"Draft model loaded successfully. Max speculative tokens: {num_draft_tokens}")
                 load_params['draft_model'] = draft_model  # DFlash drafters add to the main model's VRAM budget
 
@@ -618,6 +619,7 @@ class Exllamav3Model:
         if self.parallel_generator is not None:
             try:
                 self.parallel_generator.stop()
+                self.generator.close()  # its prefill threads would keep the generator alive
             except Exception as e:
                 logger.warning(f"Error stopping parallel generator: {e}")
 

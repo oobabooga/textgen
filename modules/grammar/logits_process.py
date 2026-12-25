@@ -35,13 +35,12 @@ class GrammarConstrainedLogitsProcessor(LogitsProcessor):
         self.batch_stacks = None
 
     def filter_logits(self, logits, device):
-        # resolve each stack to a tensor of True/False for each token
-        # indicating acceptance
-        # acceptance = self.grammar_acceptor.filter_vocab(self.stacks, device)
         acceptance = self.grammar_constraint.batch_filter_vocab(self.batch_stacks, device)
-        # logger.debug(acceptance)
-        # Logits to -inf where False
-        logits[~acceptance] = -math.inf
+        # Only IDs shared by the tokenizer and model can be accepted by the grammar.
+        vocab_size = min(logits.size(-1), acceptance.size(-1))
+        logits[:, :vocab_size].masked_fill_(~acceptance[:, :vocab_size], -math.inf)
+        if logits.size(-1) > vocab_size:
+            logits[:, vocab_size:] = -math.inf
 
     # TODO: batching
     def process_logits(self, input_ids, scores, parse_start_index=None):

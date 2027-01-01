@@ -9,30 +9,21 @@ Here you can restart the UI with new settings.
 
 ## Extensions & flags
 
-* **Available extensions**: shows a list of extensions available under `textgen/extensions` and `textgen/user_data/extensions`. Note that some of these extensions may require manually installing Python requirements through the command: `pip install -r extensions/extension_name/requirements.txt`.
+* **Available extensions**: lists installed extensions. If two have the same name, the one in your user data directory takes priority.
 * **Boolean command-line flags**: shows command-line flags of bool (true/false) type.
 
 After selecting your desired flags and extensions, you can restart the UI by clicking on **Apply flags/extensions and restart**.
 
 ## Install or update an extension
 
-In this field, you can enter the GitHub URL for an extension and press enter to either install it (i.e. cloning it into `textgen/extensions`) or update it with `git pull` in case it is already cloned.
+1. Stop textgen. From the textgen directory, clone or extract a trusted extension into `extensions/extension_name/` or `user_data/extensions/extension_name/`. Replace `extension_name` with the folder name and `user_data` with your user data directory if it differs. Check that `script.py` is directly inside the extension folder. To update a Git checkout, run `git pull` in that folder.
+2. If the extension includes a `requirements.txt`, install its dependencies in textgen's Python environment. With the one-click installer, open the `cmd_` script for your OS. From the textgen directory, run the following command, adjusting the path to match the folder you used.
 
-Note that some extensions may include additional Python requirements. In this case, to install those you have to run the command
+   ```
+   python -m pip install -r extensions/extension_name/requirements.txt
+   ```
 
-```
-pip install -r extensions/extension-name/requirements.txt
-```
-
-or
-
-```
-pip install -r extensions\extension-name\requirements.txt
-```
-
-if you are on Windows.
-
-If you used the one-click installer, this command should be executed in the terminal window that appears when you run the "cmd_" script for your OS.
+3. Start textgen again so it discovers the extension. In single-user mode, select it under **Session** → **Available extensions** and click **Apply flags/extensions and restart**.
 
 ## Saving UI defaults
 
